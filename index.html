@@ -3,360 +3,945 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kerem Palancı WRF Model</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <title>WRF-ARW NWP Viewer | Kerem Palancı</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
         :root {
-            --bg-color: #0f0f0f;
-            --panel-bg: #1a1a1a;
-            --text-color: #efefef;
-            --accent: #0081ff;
-            --accent-hover: #0056b3;
-            --border: #2a2a2a;
+            --bg-dark: #0b0e14;
+            --bg-panel: #131722;
+            --bg-card: #1c2230;
+            --bg-hover: #252d3f;
+            --border-color: #2a3245;
+            --text-main: #f1f5f9;
+            --text-muted: #8b9bb4;
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.25);
+            --accent-secondary: #0284c7;
+            --danger: #ef4444;
+            --success: #10b981;
         }
 
         body {
-            margin: 0;
-            background-color: var(--bg-color);
-            color: var(--text-color);
+            background-color: var(--bg-dark);
+            color: var(--text-main);
             font-family: 'Inter', sans-serif;
+            height: 100vh;
             display: flex;
             flex-direction: column;
-            height: 100vh;
             overflow: hidden;
         }
 
-     
-        .controls {
-            background-color: var(--panel-bg);
-            padding: 10px 20px;
+        /* Üst Bilgi Çubuğu */
+        .topbar {
+            height: 54px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border-color);
             display: flex;
-            gap: 15px;
             align-items: center;
             justify-content: space-between;
-            border-bottom: 1px solid var(--border);
-            z-index: 10;
+            padding: 0 20px;
+            z-index: 50;
+            flex-shrink: 0;
         }
 
-        .logo-box {
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-badge {
+            background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+            color: #0b0e14;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 5px 10px;
+            border-radius: 6px;
+            letter-spacing: 0.5px;
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+
+        .brand-title {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+        }
+
+        .brand-title h1 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .brand-title span {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .run-status {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .status-label { color: var(--text-muted); }
+        .status-val { color: var(--accent); font-weight: 600; }
+
+        /* Ana Çalışma Alanı */
+        .workspace {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sol Kontrol Paneli */
+        .sidebar {
+            width: 310px;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
+            overflow-y: auto;
+            flex-shrink: 0;
+            transition: margin-left 0.25s ease;
         }
 
-        .logo {
-            font-weight: 800;
-            font-size: 1.1rem;
-            color: var(--accent);
-            letter-spacing: -0.5px;
+        .sidebar.collapsed {
+            margin-left: -310px;
         }
 
-        .sub-logo {
-            font-size: 0.75rem;
+        .sidebar::-webkit-scrollbar { width: 5px; }
+        .sidebar::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+
+        .panel-section {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .section-title {
+            font-size: 0.7rem;
             font-weight: 600;
-            opacity: 0.6;
-        }
-
-        .select-group {
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
             display: flex;
-            gap: 8px;
+            justify-content: space-between;
+            align-items: center;
         }
 
-        select, button {
-            background-color: #252525;
-            color: white;
-            border: 1px solid var(--border);
-            padding: 8px 12px;
+        /* Domain Seçici (Segmented Control) */
+        .domain-switch {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--bg-dark);
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            gap: 4px;
+        }
+
+        .domain-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 8px 6px;
             border-radius: 6px;
-            font-size: 0.85rem;
+            font-size: 0.8rem;
+            font-weight: 600;
             cursor: pointer;
-            transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
         }
 
-        select:hover, button:hover {
+        .domain-btn small {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            font-weight: 400;
+            opacity: 0.8;
+        }
+
+        .domain-btn.active {
+            background: var(--bg-card);
+            color: var(--accent);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        /* Parametre Kategorileri ve Butonları */
+        .var-category {
+            margin-bottom: 14px;
+        }
+        .var-category:last-child { margin-bottom: 0; }
+
+        .cat-header {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--accent);
+            margin-bottom: 6px;
+            padding-left: 4px;
+            border-left: 2px solid var(--accent);
+        }
+
+        .var-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .var-btn {
+            background: var(--bg-card);
+            border: 1px solid transparent;
+            color: var(--text-main);
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            text-align: left;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.15s ease;
+        }
+
+        .var-btn:hover {
+            background: var(--bg-hover);
+            border-color: var(--border-color);
+        }
+
+        .var-btn.active {
+            background: rgba(56, 189, 248, 0.12);
             border-color: var(--accent);
+            color: #fff;
+            font-weight: 500;
         }
 
-        select:focus {
+        .var-unit {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            background: var(--bg-dark);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .var-btn.active .var-unit {
+            color: var(--accent);
+            background: rgba(56, 189, 248, 0.15);
+        }
+
+        /* Skew-T Lokasyon Seçici */
+        #cityGroup {
+            display: none;
+            background: rgba(56, 189, 248, 0.06);
+        }
+
+        select {
+            width: 100%;
+            background: var(--bg-dark);
+            color: var(--text-main);
+            border: 1px solid var(--accent);
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 0.82rem;
             outline: none;
-            border-color: var(--accent);
-            box-shadow: 0 0 0 2px rgba(0, 129, 255, 0.2);
+            cursor: pointer;
         }
 
-        button.active {
-            background-color: var(--accent);
-            border-color: var(--accent);
-        }
-
-     
-        .viewer {
+        /* Sağ Harita ve Zaman Çizelgesi Alanı */
+        .main-stage {
             flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #07090d;
             position: relative;
-            background-color: #000;
+            overflow: hidden;
+        }
+
+        /* Harita Üstü Yüzen Bilgi ve Araçlar */
+        .map-hud-top {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        .hud-badge {
+            pointer-events: auto;
+            background: rgba(19, 23, 34, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-color);
+            padding: 8px 14px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+        }
+
+        .hud-tools {
+            pointer-events: auto;
+            display: flex;
+            gap: 6px;
+        }
+
+        .icon-btn {
+            background: rgba(19, 23, 34, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            width: 34px;
+            height: 34px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        .icon-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Harita Kanvası */
+        .viewer-container {
+            flex: 1;
             display: flex;
             justify-content: center;
             align-items: center;
-            overflow: hidden;
-            background-image: radial-gradient(#1a1a1a 1px, transparent 1px);
-            background-size: 20px 20px;
+            position: relative;
+            overflow: auto;
+            padding: 10px;
         }
 
-        .viewer img {
-            max-width: 98%;
-            max-height: 98%;
+        .map-canvas {
+            max-width: 100%;
+            max-height: 100%;
             object-fit: contain;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            user-select: none;
+            transition: transform 0.2s ease;
+            cursor: zoom-in;
+            border-radius: 4px;
         }
 
-        .loading {
+        .map-canvas.zoomed {
+            max-width: none;
+            max-height: none;
+            transform: scale(1.45);
+            cursor: zoom-out;
+        }
+
+        /* Yükleme ve Hata Durumları */
+        .loading-spinner {
             position: absolute;
-            top: 50%;
+            top: 20px;
             left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(0,0,0,0.85);
-            padding: 15px 25px;
-            border-radius: 8px;
+            transform: translateX(-50%);
+            background: rgba(19, 23, 34, 0.9);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-family: 'JetBrains Mono', monospace;
             display: none;
-            z-index: 5;
-            font-weight: 600;
-            border: 1px solid var(--border);
+            z-index: 30;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
         }
 
-        .error-msg {
+        .error-overlay {
             position: absolute;
-            color: #ff5252;
-            background: rgba(0,0,0,0.9);
-            padding: 30px;
-            border-radius: 12px;
-            display: none;
+            background: rgba(24, 12, 16, 0.95);
+            border: 1px solid var(--danger);
+            padding: 24px 32px;
+            border-radius: 10px;
             text-align: center;
-            border: 1px solid #ff5252;
-            max-width: 400px;
+            display: none;
+            z-index: 25;
+            max-width: 420px;
         }
 
-    
-        .timeline {
-            background-color: var(--panel-bg);
-            padding: 15px 25px;
-            border-top: 1px solid var(--border);
-        }
-
-        .info-bar {
+        /* Alt Zaman Çizelgesi (Timeline Bar) */
+        .timeline-bar {
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border-color);
+            padding: 12px 20px;
             display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 40;
+            flex-shrink: 0;
+        }
+
+        .timeline-controls-row {
+            display: flex;
+            align-items: center;
             justify-content: space-between;
-            margin-bottom: 10px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
-        #dateDisplay { color: var(--accent); }
-        #frameDisplay { opacity: 0.5; }
+        .playback-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
 
-        input[type=range] {
-            width: 100%;
+        .ctrl-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 500;
             cursor: pointer;
-            accent-color: var(--accent);
-            height: 6px;
-            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.15s;
         }
 
+        .ctrl-btn:hover {
+            border-color: var(--accent);
+            background: var(--bg-hover);
+        }
+
+        .ctrl-btn.primary {
+            background: var(--accent);
+            color: #0b0e14;
+            border-color: var(--accent);
+            font-weight: 600;
+            min-width: 88px;
+            justify-content: center;
+        }
+
+        .ctrl-btn.primary.playing {
+            background: var(--danger);
+            border-color: var(--danger);
+            color: white;
+        }
+
+        .speed-select {
+            width: auto;
+            padding: 6px 8px;
+            font-size: 0.78rem;
+            font-family: 'JetBrains Mono', monospace;
+            border-color: var(--border-color);
+            background: var(--bg-card);
+        }
+
+        .time-readout {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .forecast-step-badge {
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--accent);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+
+        .valid-time-box {
+            display: flex;
+            flex-direction: column;
+            text-align: right;
+        }
+
+        .valid-utc {
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        .valid-tsi {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        /* Özel Range Slider */
+        .slider-wrapper {
+            position: relative;
+            width: 100%;
+            display: flex;
+            align-items: center;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            background: var(--bg-dark);
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--accent);
+            transition: transform 0.1s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Mobil Uyumluluk */
         @media (max-width: 900px) {
-            .controls { flex-direction: column; gap: 10px; padding: 15px; }
-            .select-group { width: 100%; flex-direction: column; }
-            .btn-group { width: 100%; display: flex; }
-            .btn-group button { flex: 1; }
+            body { overflow-y: auto; height: auto; }
+            .workspace { flex-direction: column; overflow: visible; }
+            .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border-color); max-height: 320px; }
+            .sidebar.collapsed { margin-left: 0; display: none; }
+            .viewer-container { min-height: 52vh; }
+            .brand-title span { display: none; }
         }
     </style>
 </head>
 <body>
 
-    <div class="controls">
-        <div class="logo-box">
-            <div class="logo">WRF-ARW Kerem Palancı</div>
-            <div class="sub-logo">GFS 0.25° ➔ 6km WRF</div>
-        </div>
-        
-        <div class="select-group">
-            <select id="regionSelect">
-                <option value="TR" selected> Türkiye Geneli</option>
-                <option value="MARMARA">Marmara & Batı Karadeniz</option>
-                <option value="EGE">Ege Bölgesi</option>
-                <option value="AKDENIZ">Akdeniz Bölgesi</option>
-                <option value="KARADENIZ">Orta & Doğu Karadeniz</option>
-                <option value="DOGU_ANADOLU">Doğu & Güneydoğu Anadolu</option>
-                <option value="IC_ANADOLU">İç Anadolu Bölgesi</option>
-            </select>
-
-            <select id="varSelect">
-                <optgroup label="Yüzey Parametreleri">
-                    <option value="T2" selected>2m Sıcaklık (°C)</option>
-                    <option value="HEAT_INDEX">Hissedilen Sıcaklık (°C)</option>
-                    <option value="RAIN">Toplam Yağış (mm)</option>
-                    <option value="RAIN1H">Saatlik Yağış (mm)</option>
-                    <option value="UVMET10">10m Rüzgar Hamlesi (km/h)</option>
-                    <option value="SLP">Basınç (MSLP - hPa)</option>
-                </optgroup>
-                <optgroup label="Kar Verileri">
-                    <option value="SNOW">Toplam Kar Yağışı (cm)</option>
-                    <option value="SNOWDEPTH">Kar Derinliği (cm)</option>
-                </optgroup>
-                <optgroup label="Üst Seviye Envanteri">
-                    <option value="TEMP_850">850 hPa Sıcaklık</option>
-                    <option value="TEMP_500">500 hPa Sıcaklık</option>
-                </optgroup>
-                <optgroup label="Kararsızlık & Radar">
-                    <option value="CAPE">SBCAPE (J/kg)</option>
-                    <option value="MDBZ">Simüle Radar (dBZ)</option>
-                </optgroup>
-            </select>
+    <!-- Üst Bar -->
+    <header class="topbar">
+        <div class="brand">
+            <button class="icon-btn" id="toggleSidebarBtn" title="Menüyü Aç/Kapat">☰</button>
+            <div class="brand-badge">WRF-ARW</div>
+            <div class="brand-title">
+                <h1>NWP Tahmin Sistemi</h1>
+                <span>Kerem Palancı</span>
+            </div>
         </div>
 
-        <div class="btn-group">
-            <button id="prevBtn">❮</button>
-            <button id="playBtn">▶ Oynat</button>
-            <button id="nextBtn">❯</button>
+        <div class="run-status">
+            <div class="status-pill">
+                <span class="status-dot"></span>
+                <span class="status-label">MODEL RUN:</span>
+                <span class="status-val" id="modelRun">Yükleniyor...</span>
+            </div>
         </div>
-    </div>
+    </header>
 
-    <div class="viewer">
-        <div class="loading" id="loader">İşleniyor...</div>
-        <div class="error-msg" id="errorMsg">
-            <h3>VERİ BULUNAMADI</h3>
-            <p id="errorDetail">Bu saat/parametre kombinasyonu henüz hazır değil.</p>
-        </div>
-        <img id="mapImage" src="" alt="WRF Model Haritası">
-    </div>
+    <!-- Ana Çalışma Alanı -->
+    <div class="workspace">
+        <!-- Sol Kontrol Menüsü -->
+        <aside class="sidebar" id="sidebar">
+            <!-- Domain Seçimi -->
+            <div class="panel-section">
+                <div class="section-title">Çözünürlük / Domain</div>
+                <div class="domain-switch" id="domainSwitch">
+                    <button class="domain-btn" data-dom="d01">
+                        <span>Genel (D01)</span>
+                        <small>9 km Grid</small>
+                    </button>
+                    <button class="domain-btn active" data-dom="d02">
+                        <span>Detay (D02)</span>
+                        <small>3 km Grid</small>
+                    </button>
+                </div>
+            </div>
 
-    <div class="timeline">
-        <div class="info-bar">
-            <span id="dateDisplay">Hazırlanıyor...</span>
-            <span id="frameDisplay">0 / 0</span>
-        </div>
-        <input type="range" id="timeSlider" min="0" value="0" step="1">
+            <!-- Skew-T Lokasyon Seçimi (Sadece SKEWT aktifken görünür) -->
+            <div class="panel-section" id="cityGroup">
+                <div class="section-title" style="color: var(--accent);">📍 Sounding İstasyonu</div>
+                <select id="citySelect">
+                    <option value="ISTANBUL_MERKEZ">İstanbul Merkez</option>
+                    <option value="KAGITHANE">Kağıthane</option>
+                    <option value="BESIKTAS">Beşiktaş</option>
+                    <option value="CATALCA">Çatalca</option>
+                    <option value="GOZTEPE">Göztepe</option>
+                    <option value="AYDOS">Aydos</option>
+                    <option value="CERKEZKOY">Çerkezköy</option>
+                </select>
+            </div>
+
+            <!-- Meteorolojik Parametreler -->
+            <div class="panel-section" style="flex: 1;">
+                <div class="section-title">Meteorolojik Parametreler</div>
+
+                <div class="var-category">
+                    <div class="cat-header">Yüzey (Surface)</div>
+                    <div class="var-grid">
+                        <button class="var-btn active" data-var="T2">2m Sıcaklık <span class="var-unit">°C</span></button>
+                        <button class="var-btn" data-var="TD2">2m Çiy Noktası <span class="var-unit">°C</span></button>
+                        <button class="var-btn" data-var="HEAT_INDEX">Hissedilen Sıcaklık <span class="var-unit">°C</span></button>
+                        <button class="var-btn" data-var="SLP">Deniz Seviyesi Basıncı <span class="var-unit">hPa</span></button>
+                        <button class="var-btn" data-var="UVMET10">10m Rüzgar Hamlesi <span class="var-unit">km/h</span></button>
+                        <button class="var-btn" data-var="CLOUD">Toplam Bulutluluk <span class="var-unit">%</span></button>
+                    </div>
+                </div>
+
+                <div class="var-category">
+                    <div class="cat-header">Yağış & Kar</div>
+                    <div class="var-grid">
+                        <button class="var-btn" data-var="RAIN1H">Saatlik Yağış <span class="var-unit">mm</span></button>
+                        <button class="var-btn" data-var="RAIN">Toplam Yağış <span class="var-unit">mm</span></button>
+                        <button class="var-btn" data-var="SNOW1H">Saatlik Kar <span class="var-unit">cm</span></button>
+                        <button class="var-btn" data-var="SNOW">Toplam Kar <span class="var-unit">cm</span></button>
+                        <button class="var-btn" data-var="SNOWDEPTH">Kar Derinliği <span class="var-unit">cm</span></button>
+                        <button class="var-btn" data-var="PTYPE">Yağış Türü & Şiddeti <span class="var-unit">Tip</span></button>
+                    </div>
+                </div>
+
+                <div class="var-category">
+                    <div class="cat-header">Üst Seviye (Upper-Air)</div>
+                    <div class="var-grid">
+                        <button class="var-btn" data-var="TEMP_850">850hPa Sıcaklık <span class="var-unit">°C</span></button>
+                        <button class="var-btn" data-var="WIND_850">850hPa Rüzgar <span class="var-unit">km/h</span></button>
+                        <button class="var-btn" data-var="TEMP_500">500hPa Sıcaklık <span class="var-unit">°C</span></button>
+                        <button class="var-btn" data-var="WIND_300">300hPa Jet Rüzgarı <span class="var-unit">km/h</span></button>
+                    </div>
+                </div>
+
+                <div class="var-category">
+                    <div class="cat-header">Konvektif & Diyagram</div>
+                    <div class="var-grid">
+                        <button class="var-btn" data-var="CAPE">CAPE Kararsızlık <span class="var-unit">J/kg</span></button>
+                        <button class="var-btn" data-var="MDBZ">Simüle Radar <span class="var-unit">dBZ</span></button>
+                        <button class="var-btn" data-var="SKEWT">Skew-T Log-P <span class="var-unit">Profil</span></button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Harita Görüntüleme Sahnesi -->
+        <main class="main-stage" id="mainStage">
+            <!-- Yüzen Üst Bilgi -->
+            <div class="map-hud-top">
+                <div class="hud-badge">
+                    <span id="activeVarTitle" style="font-weight: 600; font-size: 0.85rem;">2m Sıcaklık (°C)</span>
+                    <span style="color: var(--border-color);">|</span>
+                    <span id="activeDomBadge" style="font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--accent);">D02 (3km)</span>
+                </div>
+
+                <div class="hud-tools">
+                    <button class="icon-btn" id="zoomBtn" title="Yakınlaştır / Uzaklaştır">🔍</button>
+                    <button class="icon-btn" id="fullscreenBtn" title="Tam Ekran">⛶</button>
+                </div>
+            </div>
+
+            <div class="loading-spinner" id="loader">Harita Yükleniyor...</div>
+
+            <div class="error-overlay" id="errorMsg">
+                <h3 style="color: var(--danger); margin-bottom: 8px; font-size: 1rem;">⚠ Veri Çıktısı Bulunamadı</h3>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px;">Seçili zaman adımı veya parametre için görsel henüz oluşturulmamış.</p>
+                <code id="errorDetail" style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; background: var(--bg-dark); padding: 4px 8px; border-radius: 4px; color: var(--accent);"></code>
+            </div>
+
+            <div class="viewer-container" id="viewerContainer">
+                <img id="mapImage" class="map-canvas" src="" alt="WRF Model Çıktısı">
+            </div>
+
+            <!-- Alt Zaman Kontrol Çubuğu -->
+            <div class="timeline-bar">
+                <div class="timeline-controls-row">
+                    <div class="playback-group">
+                        <button class="ctrl-btn" id="firstBtn" title="İlk Kare">⏮</button>
+                        <button class="ctrl-btn" id="prevBtn" title="Önceki Saat (Sol Ok)">◀</button>
+                        <button class="ctrl-btn primary" id="playBtn">▶ Oynat</button>
+                        <button class="ctrl-btn" id="nextBtn" title="Sonraki Saat (Sağ Ok)">▶</button>
+                        <select class="speed-select" id="speedSelect" title="Animasyon Hızı">
+                            <option value="900">0.5x</option>
+                            <option value="550" selected>1.0x</option>
+                            <option value="250">2.0x</option>
+                        </select>
+                    </div>
+
+                    <div class="time-readout">
+                        <span id="frameDisplay" style="font-size: 0.78rem; color: var(--text-muted);">0 / 0</span>
+                        <div class="forecast-step-badge" id="forecastHour">+00h</div>
+                        <div class="valid-time-box">
+                            <span class="valid-utc" id="dateDisplay">--.--.---- --:-- UTC</span>
+                            <span class="valid-tsi" id="tsiDisplay">--:-- TSİ (Yerel)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="slider-wrapper">
+                    <input type="range" id="timeSlider" min="0" value="0" step="1">
+                </div>
+            </div>
+        </main>
     </div>
 
     <script>
-        const elements = {
+        const state = {
+            dom: 'd02',
+            variable: 'T2',
+            varLabel: '2m Sıcaklık (°C)',
+            fileRegistry: {},
+            isPlaying: false,
+            playInterval: null,
+            imageCache: new Set()
+        };
+
+        const el = {
             img: document.getElementById('mapImage'),
-            region: document.getElementById('regionSelect'),
-            variable: document.getElementById('varSelect'),
+            city: document.getElementById('citySelect'),
+            cityGroup: document.getElementById('cityGroup'),
             slider: document.getElementById('timeSlider'),
             dateDisp: document.getElementById('dateDisplay'),
+            tsiDisp: document.getElementById('tsiDisplay'),
             frameDisp: document.getElementById('frameDisplay'),
+            forecastHour: document.getElementById('forecastHour'),
+            modelRun: document.getElementById('modelRun'),
             playBtn: document.getElementById('playBtn'),
             prevBtn: document.getElementById('prevBtn'),
             nextBtn: document.getElementById('nextBtn'),
+            firstBtn: document.getElementById('firstBtn'),
+            speedSelect: document.getElementById('speedSelect'),
             loader: document.getElementById('loader'),
             errorMsg: document.getElementById('errorMsg'),
-            errorDetail: document.getElementById('errorDetail')
+            errorDetail: document.getElementById('errorDetail'),
+            activeVarTitle: document.getElementById('activeVarTitle'),
+            activeDomBadge: document.getElementById('activeDomBadge'),
+            sidebar: document.getElementById('sidebar'),
+            toggleSidebarBtn: document.getElementById('toggleSidebarBtn'),
+            zoomBtn: document.getElementById('zoomBtn'),
+            fullscreenBtn: document.getElementById('fullscreenBtn'),
+            mainStage: document.getElementById('mainStage')
         };
-
-        let availableTimes = [];
-        let isPlaying = false;
-        let playInterval;
-        const animationSpeed = 400; 
 
         async function init() {
             try {
-                
                 const response = await fetch('./images/file_list.json?t=' + Date.now());
-                if (!response.ok) throw new Error("Dosya listesi (JSON) sunucuda bulunamadı.");
-                
-                availableTimes = await response.json();
-                availableTimes.sort();
+                if (!response.ok) throw new Error("file_list.json okunamadı.");
+                state.fileRegistry = await response.json();
 
-                if (availableTimes.length === 0) {
-                    showError("JSON boş. Henüz hiçbir harita üretilmemiş.");
-                    return;
-                }
-
-                elements.slider.max = availableTimes.length - 1;
-                elements.slider.value = 0;
-
-                
-                elements.slider.oninput = updateMap;
-                elements.region.onchange = updateMap;
-                elements.variable.onchange = updateMap;
-                elements.playBtn.onclick = togglePlay;
-                elements.prevBtn.onclick = () => step(-1);
-                elements.nextBtn.onclick = () => step(1);
-
-               
-                document.onkeydown = (e) => {
-                    if (e.key === 'ArrowLeft') step(-1);
-                    if (e.key === 'ArrowRight') step(1);
-                    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-                };
-
+                setupEventListeners();
+                refreshSlider();
                 updateMap();
-
-            } catch (error) {
-                showError(error.message);
+            } catch (e) {
+                showError("Veri Yükleme Hatası: " + e.message);
             }
         }
 
-        function formatTime(timeStr) {
-            if (!timeStr) return "";
-            
-            const y = timeStr.substring(0, 4);
-            const m = timeStr.substring(4, 6);
-            const d = timeStr.substring(6, 8);
-            const h = timeStr.substring(9, 11);
-            const min = timeStr.substring(11, 13);
-            return `${d}.${m}.${y} ${h}:${min} UTC`;
+        function setupEventListeners() {
+            // Domain Butonları
+            document.querySelectorAll('.domain-btn').forEach(btn => {
+                btn.onclick = () => {
+                    document.querySelectorAll('.domain-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    state.dom = btn.dataset.dom;
+                    el.activeDomBadge.innerText = state.dom === 'd01' ? 'D01 (9km)' : 'D02 (3km)';
+                    refreshSlider();
+                    updateMap();
+                };
+            });
+
+            // Parametre Butonları
+            document.querySelectorAll('.var-btn').forEach(btn => {
+                btn.onclick = () => {
+                    document.querySelectorAll('.var-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    state.variable = btn.dataset.var;
+                    state.varLabel = btn.innerText.replace('\n', ' ');
+                    el.activeVarTitle.innerText = state.varLabel;
+                    el.cityGroup.style.display = (state.variable === "SKEWT") ? "block" : "none";
+                    updateMap();
+                };
+            });
+
+            el.slider.oninput = updateMap;
+            el.city.onchange = updateMap;
+            el.playBtn.onclick = togglePlay;
+            el.prevBtn.onclick = () => step(-1);
+            el.nextBtn.onclick = () => step(1);
+            el.firstBtn.onclick = () => { el.slider.value = 0; updateMap(); };
+
+            el.speedSelect.onchange = () => {
+                if (state.isPlaying) {
+                    togglePlay();
+                    togglePlay();
+                }
+            };
+
+            // Sidebar aç/kapa
+            el.toggleSidebarBtn.onclick = () => el.sidebar.classList.toggle('collapsed');
+
+            // Zoom kontrolü
+            const toggleZoom = () => el.img.classList.toggle('zoomed');
+            el.zoomBtn.onclick = toggleZoom;
+            el.img.onclick = toggleZoom;
+
+            // Tam ekran
+            el.fullscreenBtn.onclick = () => {
+                if (!document.fullscreenElement) {
+                    el.mainStage.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen();
+                }
+            };
+
+            // Klavye kısayolları
+            document.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'SELECT') return;
+                if (e.key === "ArrowLeft") step(-1);
+                if (e.key === "ArrowRight") step(1);
+                if (e.key === " ") { e.preventDefault(); togglePlay(); }
+            });
+        }
+
+        function refreshSlider() {
+            const times = state.fileRegistry[state.dom] || [];
+            if (times.length > 0) {
+                el.slider.max = times.length - 1;
+                el.slider.value = 0;
+                const first = times[0];
+                el.modelRun.innerText = `${first.substring(6,8)}.${first.substring(4,6)}.${first.substring(0,4)} ${first.substring(9,11)}Z`;
+            }
+        }
+
+        function buildImageUrl(idx) {
+            const times = state.fileRegistry[state.dom] || [];
+            if (!times[idx]) return null;
+            const time = times[idx];
+            if (state.variable === "SKEWT") {
+                return `./images/SKEWT_${state.dom.toUpperCase()}_${el.city.value}_${time.substring(0,8)}_${time.substring(9,13)}.png`;
+            }
+            return `./images/${state.dom}_${state.variable}_${time}.webp`;
+        }
+
+        function preloadAdjacent(idx, total) {
+            [idx + 1, idx + 2, idx - 1].forEach(targetIdx => {
+                if (targetIdx >= 0 && targetIdx < total) {
+                    const url = buildImageUrl(targetIdx);
+                    if (url && !state.imageCache.has(url)) {
+                        const img = new Image();
+                        img.src = url;
+                        state.imageCache.add(url);
+                    }
+                }
+            });
         }
 
         function updateMap() {
-            if (availableTimes.length === 0) return;
+            const times = state.fileRegistry[state.dom] || [];
+            if (times.length === 0) return;
 
-            const idx = parseInt(elements.slider.value);
-            const time = availableTimes[idx];
-            const reg = elements.region.value;
-            const varCode = elements.variable.value;
+            const idx = parseInt(el.slider.value);
+            const time = times[idx];
+            const url = buildImageUrl(idx);
+            const filename = url.split('/').pop();
 
-            
-            const url = `./images/${reg}_${varCode}_${time}.png`;
+            // Zaman ve Tahmin Saati Hesaplamaları
+            const start = parseWRFTime(times[0]);
+            const current = parseWRFTime(time);
+            const diffHours = Math.round((current - start) / 3600000);
 
-            elements.dateDisp.innerText = formatTime(time);
-            elements.frameDisp.innerText = `KARE: ${idx + 1} / ${availableTimes.length}`;
-            elements.loader.style.display = 'block';
-            elements.errorMsg.style.display = 'none';
+            // Türkiye Yerel Saati (UTC + 3)
+            const tsiDate = new Date(current.getTime() + 3 * 3600000);
+            const tsiDay = String(tsiDate.getDate()).padStart(2, '0');
+            const tsiMonth = String(tsiDate.getMonth() + 1).padStart(2, '0');
+            const tsiHour = String(tsiDate.getHours()).padStart(2, '0');
+            const tsiMin = String(tsiDate.getMinutes()).padStart(2, '0');
 
-            const imgLoader = new Image();
-            imgLoader.onload = () => {
-                elements.img.src = url;
-                elements.loader.style.display = 'none';
+            el.dateDisp.innerText = `${time.substring(6,8)}.${time.substring(4,6)}.${time.substring(0,4)} • ${time.substring(9,11)}:${time.substring(11,13)} UTC`;
+            el.tsiDisp.innerText = `${tsiDay}.${tsiMonth} • ${tsiHour}:${tsiMin} TSİ (UTC+3)`;
+            el.frameDisp.innerText = `Kare: ${idx + 1}/${times.length}`;
+            el.forecastHour.innerText = `+${String(diffHours).padStart(2, '0')}h`;
+
+            if (!state.imageCache.has(url)) {
+                el.loader.style.display = 'block';
+            }
+            el.errorMsg.style.display = 'none';
+
+            const tempImg = new Image();
+            tempImg.onload = () => {
+                el.img.src = url;
+                el.loader.style.display = 'none';
+                state.imageCache.add(url);
+                preloadAdjacent(idx, times.length);
             };
-            imgLoader.onerror = () => {
-                elements.loader.style.display = 'none';
-                elements.errorMsg.style.display = 'block';
-                elements.errorDetail.innerText = `${url} bulunamadı.`;
+            tempImg.onerror = () => {
+                el.loader.style.display = 'none';
+                el.errorMsg.style.display = 'block';
+                el.errorDetail.innerText = filename;
             };
-            imgLoader.src = url;
+            tempImg.src = url;
+        }
+
+        function parseWRFTime(tStr) {
+            return new Date(
+                parseInt(tStr.substring(0, 4)),
+                parseInt(tStr.substring(4, 6)) - 1,
+                parseInt(tStr.substring(6, 8)),
+                parseInt(tStr.substring(9, 11)),
+                parseInt(tStr.substring(11, 13))
+            );
         }
 
         function step(dir) {
-            let v = parseInt(elements.slider.value) + dir;
-            if (v >= availableTimes.length) v = 0;
-            if (v < 0) v = availableTimes.length - 1;
-            elements.slider.value = v;
+            const times = state.fileRegistry[state.dom] || [];
+            if (times.length === 0) return;
+            let v = parseInt(el.slider.value) + dir;
+            if (v >= times.length) v = 0;
+            if (v < 0) v = times.length - 1;
+            el.slider.value = v;
             updateMap();
         }
 
         function togglePlay() {
-            isPlaying = !isPlaying;
-            elements.playBtn.innerHTML = isPlaying ? "❚❚ Durdur" : "▶ Oynat";
-            elements.playBtn.classList.toggle('active', isPlaying);
-            if (isPlaying) playInterval = setInterval(() => step(1), animationSpeed);
-            else clearInterval(playInterval);
+            state.isPlaying = !state.isPlaying;
+            if (state.isPlaying) {
+                el.playBtn.innerHTML = "⏸ Durdur";
+                el.playBtn.classList.add('playing');
+                const speed = parseInt(el.speedSelect.value);
+                state.playInterval = setInterval(() => step(1), speed);
+            } else {
+                el.playBtn.innerHTML = "▶ Oynat";
+                el.playBtn.classList.remove('playing');
+                clearInterval(state.playInterval);
+            }
         }
 
-        function showError(msg) {
-            elements.errorMsg.style.display = 'block';
-            elements.errorDetail.innerText = msg;
-            elements.loader.style.display = 'none';
+        function showError(m) {
+            el.errorMsg.style.display = 'block';
+            el.errorDetail.innerText = m;
         }
 
         init();

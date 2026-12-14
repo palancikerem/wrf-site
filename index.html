@@ -154,6 +154,14 @@
             align-items: center;
         }
 
+        .section-note {
+            font-size: 0.66rem;
+            color: var(--accent);
+            font-family: 'JetBrains Mono', monospace;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+
         /* Domain Seçici (Segmented Control) */
         .domain-switch {
             display: grid;
@@ -193,6 +201,12 @@
             color: var(--accent);
             box-shadow: 0 2px 6px rgba(0,0,0,0.3);
             border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        .domain-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+            pointer-events: none;
         }
 
         /* Parametre Kategorileri ve Butonları */
@@ -572,13 +586,16 @@
         <aside class="sidebar" id="sidebar">
             <!-- Domain Seçimi -->
             <div class="panel-section">
-                <div class="section-title">Çözünürlük / Domain</div>
+                <div class="section-title">
+                    <span>Çözünürlük / Domain</span>
+                    <span class="section-note" id="domainLockNote" style="display: none;">Skew-T: 3km Sabit</span>
+                </div>
                 <div class="domain-switch" id="domainSwitch">
-                    <button class="domain-btn" data-dom="d01">
+                    <button class="domain-btn" data-dom="d01" id="domD01Btn">
                         <span>Genel (D01)</span>
                         <small>9 km Grid</small>
                     </button>
-                    <button class="domain-btn active" data-dom="d02">
+                    <button class="domain-btn active" data-dom="d02" id="domD02Btn">
                         <span>Detay (D02)</span>
                         <small>3 km Grid</small>
                     </button>
@@ -587,7 +604,10 @@
 
             <!-- Skew-T Lokasyon Seçimi (Sadece SKEWT aktifken görünür) -->
             <div class="panel-section" id="cityGroup">
-                <div class="section-title" style="color: var(--accent);">📍 Sounding İstasyonu</div>
+                <div class="section-title" style="color: var(--accent);">
+                    <span>📍 Sounding İstasyonu</span>
+                    <span class="section-note">D02 (3km)</span>
+                </div>
                 <select id="citySelect">
                     <option value="ISTANBUL_MERKEZ">İstanbul Merkez</option>
                     <option value="KAGITHANE">Kağıthane</option>
@@ -638,11 +658,11 @@
                 </div>
 
                 <div class="var-category">
-                    <div class="cat-header">Konvektif & Diyagram</div>
+                    <div class="cat-header">Konvektif & Radyo-Sonda</div>
                     <div class="var-grid">
                         <button class="var-btn" data-var="CAPE">CAPE Kararsızlık <span class="var-unit">J/kg</span></button>
                         <button class="var-btn" data-var="MDBZ">Simüle Radar <span class="var-unit">dBZ</span></button>
-                        <button class="var-btn" data-var="SKEWT">Skew-T Log-P <span class="var-unit">Profil</span></button>
+                        <button class="var-btn" data-var="SKEWT">Skew-T Log-P (3km) <span class="var-unit">D02</span></button>
                     </div>
                 </div>
             </div>
@@ -711,6 +731,7 @@
     <script>
         const state = {
             dom: 'd02',
+            savedDomBeforeSkewT: 'd02',
             variable: 'T2',
             varLabel: '2m Sıcaklık (°C)',
             fileRegistry: {},
@@ -723,6 +744,9 @@
             img: document.getElementById('mapImage'),
             city: document.getElementById('citySelect'),
             cityGroup: document.getElementById('cityGroup'),
+            domD01Btn: document.getElementById('domD01Btn'),
+            domD02Btn: document.getElementById('domD02Btn'),
+            domainLockNote: document.getElementById('domainLockNote'),
             slider: document.getElementById('timeSlider'),
             dateDisp: document.getElementById('dateDisplay'),
             tsiDisp: document.getElementById('tsiDisplay'),
@@ -746,6 +770,17 @@
             mainStage: document.getElementById('mainStage')
         };
 
+        function applyDomainUI(domValue, isSkewT) {
+            state.dom = domValue;
+            el.domD01Btn.classList.toggle('active', domValue === 'd01');
+            el.domD02Btn.classList.toggle('active', domValue === 'd02');
+            el.domD01Btn.disabled = isSkewT;
+            el.domainLockNote.style.display = isSkewT ? 'inline' : 'none';
+            el.activeDomBadge.innerText = isSkewT
+                ? 'D02 (3km • Skew-T)'
+                : (domValue === 'd01' ? 'D01 (9km)' : 'D02 (3km)');
+        }
+
         async function init() {
             try {
                 const response = await fetch('./images/file_list.json?t=' + Date.now());
@@ -764,11 +799,14 @@
             // Domain Butonları
             document.querySelectorAll('.domain-btn').forEach(btn => {
                 btn.onclick = () => {
-                    document.querySelectorAll('.domain-btn').forEach(b => b.classList.remove('active'));
-                    btn.classList.add('active');
-                    state.dom = btn.dataset.dom;
-                    el.activeDomBadge.innerText = state.dom === 'd01' ? 'D01 (9km)' : 'D02 (3km)';
-                    refreshSlider();
+                    if (state.variable === 'SKEWT' || btn.disabled) return;
+                    const prevDom = state.dom;
+                    const nextDom = btn.dataset.dom;
+                    state.savedDomBeforeSkewT = nextDom;
+                    applyDomainUI(nextDom, false);
+                    if (prevDom !== nextDom) {
+                        refreshSlider();
+                    }
                     updateMap();
                 };
             });
@@ -776,12 +814,30 @@
             // Parametre Butonları
             document.querySelectorAll('.var-btn').forEach(btn => {
                 btn.onclick = () => {
+                    const wasSkewT = state.variable === 'SKEWT';
+                    const nextVar = btn.dataset.var;
+                    const isNowSkewT = nextVar === 'SKEWT';
+                    const prevDom = state.dom;
+
                     document.querySelectorAll('.var-btn').forEach(b => b.classList.remove('active'));
                     btn.classList.add('active');
-                    state.variable = btn.dataset.var;
+                    state.variable = nextVar;
                     state.varLabel = btn.innerText.replace('\n', ' ');
                     el.activeVarTitle.innerText = state.varLabel;
-                    el.cityGroup.style.display = (state.variable === "SKEWT") ? "block" : "none";
+                    el.cityGroup.style.display = isNowSkewT ? 'block' : 'none';
+
+                    if (isNowSkewT) {
+                        if (!wasSkewT) {
+                            state.savedDomBeforeSkewT = state.dom;
+                        }
+                        applyDomainUI('d02', true);
+                    } else {
+                        applyDomainUI(state.savedDomBeforeSkewT, false);
+                    }
+
+                    if (prevDom !== state.dom) {
+                        refreshSlider();
+                    }
                     updateMap();
                 };
             });
@@ -841,7 +897,7 @@
             if (!times[idx]) return null;
             const time = times[idx];
             if (state.variable === "SKEWT") {
-                return `./images/SKEWT_${state.dom.toUpperCase()}_${el.city.value}_${time.substring(0,8)}_${time.substring(9,13)}.png`;
+                return `./images/SKEWT_D02_${el.city.value}_${time.substring(0,8)}_${time.substring(9,13)}.png`;
             }
             return `./images/${state.dom}_${state.variable}_${time}.webp`;
         }

@@ -30,9 +30,9 @@ jobs:
 
       - name: Run initial U10 test script
         run: python test_u10.py
-
+      
       - name: Upload preview artifact
         uses: actions/upload-artifact@v4
         with:
           name: u10-preview
-          path: test_cikti/u10_zonal.png
+          path: test_cikti/*.png

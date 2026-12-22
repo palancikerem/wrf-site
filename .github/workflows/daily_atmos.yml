@@ -1,1 +1,36 @@
 
+name: Daily Atmos Panel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy xarray matplotlib netCDF4
+
+      - name: Run initial U10 test script
+        run: python test_u10.py
+
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: u10-preview
+          path: test_cikti/u10_zonal.png
